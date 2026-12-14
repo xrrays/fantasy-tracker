@@ -1,0 +1,122 @@
+@font-face {
+  font-family:'Inter';
+  src:url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight:100 900;
+  font-display:swap;
+}
+[data-font="Inter"] {font-family:'Inter',"Segoe UI",Arial,sans-serif}
+@font-face {
+  font-family:'DM Sans';
+  src:url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
+  font-weight:100 1000;
+  font-display:swap;
+}
+[data-font="DM Sans"] {font-family:'DM Sans',"Segoe UI",Arial,sans-serif}
+@font-face {
+  font-family:'Manrope';
+  src:url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight:200 800;
+  font-display:swap;
+}
+[data-font="Manrope"] {font-family:'Manrope',"Segoe UI",Arial,sans-serif}
+@font-face {
+  font-family:'Source Sans 3';
+  src:url('@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2') format('woff2');
+  font-weight:200 900;
+  font-display:swap;
+}
+[data-font="Source Sans 3"] {font-family:'Source Sans 3',"Segoe UI",Arial,sans-serif}
+@font-face {
+  font-family:'Oswald';
+  src:url('@fontsource-variable/oswald/files/oswald-latin-wght-normal.woff2') format('woff2');
+  font-weight:200 700;
+  font-display:swap;
+}
+[data-font="Oswald"] {font-family:'Oswald',"Segoe UI",Arial,sans-serif}
+@font-face {
+  font-family:'Roboto Slab';
+  src:url('@fontsource-variable/roboto-slab/files/roboto-slab-latin-wght-normal.woff2') format('woff2');
+  font-weight:100 900;
+  font-display:swap;
+}
+[data-font="Roboto Slab"] {font-family:'Roboto Slab',"Segoe UI",Arial,sans-serif}
+[data-font="Comic Sans"] {font-family:"Comic Sans MS","Chalkboard SE",cursive}
+[data-font="System"] {font-family:"Segoe UI",Arial,sans-serif}
+
+.sign-in form label,.sign-in form button,.settings-menu,.font-trigger {
+  font-family:Inter,"Segoe UI",sans-serif;
+  font-weight:650;
+  font-size:13px;
+  letter-spacing:.04em;
+}
+.sign-in form button {font-size:15px}
+.header-actions .toolbar-icon,.header-actions .reload-icon {
+  display:grid;
+  place-items:center;
+  flex:none;
+  border:0;
+  border-radius:9px;
+  width:42px;
+  height:42px;
+  padding:0;
+  background:transparent;
+  color:#d6dadd;
+}
+.toolbar-icon.font-trigger {font-size:18px;letter-spacing:-.025em}
+.header-actions .toolbar-icon[aria-expanded=true] {background:#33373b;color:var(--accent)}
+.header-menu {
+  position:fixed;
+  inset:auto 10px auto auto;
+  margin:0;
+  color:inherit;
+  background:#222528;
+  border:1px solid #474c51;
+  border-radius:12px;
+  box-shadow:0 12px 32px #0007;
+  max-width:calc(100vw - 20px);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.font-menu {width:215px;padding:5px}
+.font-menu button,.settings-menu summary,.settings-menu .sign-out {
+  display:flex;
+  width:100%;
+  justify-content:space-between;
+  align-items:center;
+  text-align:left;
+  border:0;
+  padding:9px 11px;
+  background:transparent;
+  min-height:42px;
+  cursor:pointer;
+}
+.font-menu button {font-size:16px}
+.font-menu button[aria-checked=true],.settings-menu .sign-out {color:#ffa262}
+.settings-menu {width:310px;padding:8px}
+.settings-menu label,.settings-menu form {display:grid;gap:9px;padding:10px}
+.settings-menu label {color:#c6cbcf;font-size:12px}
+.settings-menu select,.settings-menu input {width:100%;min-width:0;font-size:16px;font-weight:450;color:#efefed}
+.settings-menu details {border-top:1px solid var(--border);padding-block:3px}
+.settings-menu summary {border-radius:7px}
+.settings-menu summary::-webkit-details-marker {display:none}
+.settings-menu summary::after {content:'+';font-size:18px;color:var(--muted)}
+.settings-menu details[open] summary::after {content:'−'}
+.settings-menu .sign-out,.settings-menu form button {font-size:13px;letter-spacing:.04em}
+.settings-menu p,.settings-menu [role=status] {font-weight:450;letter-spacing:normal;line-height:1.55}
+.settings-menu p {padding:0 10px;margin:5px 0 12px}
+.settings-menu select:focus-visible,.header-menu :focus-visible {outline-offset:-2px}
+@media (hover: hover) and (pointer: fine) {
+  .header-actions .toolbar-icon:hover,.header-actions .reload-icon:hover,
+  .font-menu button:hover,.settings-menu summary:hover,.settings-menu .sign-out:hover {background:#353a3e}
+}
+@media (min-width:851px) {
+  .site-header {flex-wrap:wrap}
+  .site-header .header-actions {gap:5px;flex:none}
+}
+@media (max-width:850px) {
+  .site-header .header-actions .fetched-time {margin-right:4px}
+  .site-header .header-actions .refresh-button {font-size:12px;padding-inline:5px}
+}
+@media (max-width:375px) {
+  .site-header .header-actions:has(.refresh-button) .fetched-time {display:none}
+}

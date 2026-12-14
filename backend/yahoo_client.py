@@ -73,7 +73,10 @@ class YahooClient:
             if now < self.blocked_until:
                 raise YahooError('Yahoo requests are paused after throttling. Cached data remains available.')
             if self.session is None:
-                self.connect()
+                try:
+                    self.connect()
+                except Exception:
+                    raise YahooError('Yahoo sign-in could not start. Check connectivity and local OAuth credentials.') from None
             time.sleep(max(0, self.interval - (time.monotonic() - self.last)))
             self.count += 1
             if self.store:

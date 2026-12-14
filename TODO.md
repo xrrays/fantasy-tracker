@@ -4,46 +4,33 @@
 ## Broad Roadmap
 - [x] **Phase 1 - Concept and Requirements:** Choose the visual direction and capture the initial requirements.
 - [x] **Phase 2 - Core Workflow:** Build the local league dashboard, shared cache, navigation and refresh workflow.
-- [ ] **Phase 3 - Accuracy and Engineering:** Reconcile scoring differences, improve validation/tests and stabilize the implemented analytics.
-- [ ] **Phase 4 - History and Deeper Analysis:** Import historical seasons and expand comparisons, player trends and trade/scoring tools.
-- [ ] **Phase 5 - Private Release:** Choose hosting, add member access and verify durable storage, backups and mobile reliability.
-- [ ] **Phase 6 - Improvements:** Refine the dashboard from league feedback and maintain data accuracy.
+- [x] **Phase 3 - Private Beta** Launch the mobile and desktop dashboard with member sign-in and scheduled updates.
+- [ ] **Phase 4 - Group Chat** Bring text and voice notes to authorized members on desktop and mobile. Keep photos and videos local.
+- [ ] **Phase 5 - Historical Imports** Import previous seasons and match managers across six years.
+- [ ] **Phase 6 - League History** Explore past standings, playoff results, records and manager rivalries.
+- [ ] **Phase 7 - Player Cards** Show player stats, rank and ownership trends, transaction history and direct comparisons.
+- [ ] **Phase 8 - Goon Corner** Add a hidden league-themed easter egg.
+- [ ] **Phase 9 - Advanced Analytics** Expand team comparisons, player valuation, trade analysis and scoring simulations.
+
+**Ongoing work** includes scoring accuracy, reliable publishing, backups, mobile usability and improvements from league feedback.
 
 ## Requirements/Features
 
 ### ( 1 )
 - Snappy Menus
-- Live Week Scores
-    - per day weekly points trend
-- Basic Team Stats/Standings
-    - sortable standings table
-    - points for, points against, pf + pa
-    - margin of victory/loss
-    - schedule strength
-    - win percentage
 - Adjustable Charts
-- Jordog Power Rankings
-- Total Six Year History
 - Mobile Support
 
 ### ( 2 )
-- In-Depth History Stats
-- AI Integrated Column
+- Total Six Year History
 - Player-Specific Stats
     - vorp
     - basic yahoo player stats
     - player rank trends
     - player roster trends
-- Trade/Value Evaluator
-    - trade polls / league polls
 - Roster Specific Stats
     - team comparisons / position comparison
-- Draft Data
-    - best / worst pick
 - Manager Data
-    - best waiver pickup
-    - waiver priority usage
-    - most moves
     - historical data
     - filter moves by a manager
 - Alter Scoring Stats

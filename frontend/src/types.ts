@@ -36,6 +36,7 @@ export type Dashboard = {
   roster_owners?: Record<string, string>; rosters_loaded?: boolean;
   roster_profiles?: Record<string,RosterProfile[]>;
   credited?: { profiles: Record<string,RosterProfile[]>; coverage: Record<string,{start:string;end:string;complete:boolean;covered:number;expected:number}>;
+    standings_rate?: {through:string;points_per_game:Record<string,number>};
     reconciliation: {checked:number;matched:number;daily_checked?:number;daily_matched?:number;differences?:{week:number;team:string;calculated:number;official:number}[]} };
   trade_production?: Record<string,Record<string,TradeProduction>>;
   drake_editions?: DrakeEdition[];
@@ -45,4 +46,4 @@ export type Dashboard = {
   recent: Record<string, Recent>; recent_pool?: string[]; stat_labels: Record<string, string>;
   players_loaded: boolean; managers_loaded: boolean; updated_at: string; coverage: string[];
 }
-export type Snapshot = { data: Dashboard | null; running: boolean; message: string; error: string | null; requests: number; budget: number; refresh_due?: boolean }
+export type Snapshot = { data: Dashboard | null; running: boolean; message: string; error: string | null; requests: number; budget: number; refresh_due?: boolean; progress_percent?: number }

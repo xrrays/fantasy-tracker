@@ -37,11 +37,14 @@ def credited_profiles(data, lineups, daily, daily_stats, through):
     def build(start, end):
         days=[(start+timedelta(days=i)).isoformat() for i in range(max(0,(end-start).days+1))]
         players=[]; owners={}; coverage={}; contributions={}
+        incomplete_days=set()
         for team in data['teams']:
             grouped={}; covered=0
             for day in days:
                 entries=lineups.get(day,{}).get(team['key'])
-                if entries is None: continue
+                if entries is None:
+                    incomplete_days.add(day)
+                    continue
                 valid=True
                 for entry in entries:
                     if entry['slot'] in INACTIVE: continue
@@ -58,6 +61,7 @@ def credited_profiles(data, lineups, daily, daily_stats, through):
                     bucket=grouped.setdefault(key,{'points':[],'stats':[]})
                     bucket['points'].append(points);bucket['stats'].append(normalized)
                 if valid: covered+=1
+                else: incomplete_days.add(day)
             coverage[team['key']]={'covered':covered,'expected':len(days)}
             for key,bucket in grouped.items():
                 ident=identities.get(key,{'group':'F'})
@@ -75,17 +79,28 @@ def credited_profiles(data, lineups, daily, daily_stats, through):
                     bucket.update(points=None,average_points=None,average_pos_rank=None,stats={k:None for k in bucket['stats']})
             if not complete:
                 for bucket in [row,*row['groups'].values()]: bucket.update(rank=None,total_rank=None,average_pos_rank=None)
-        return rows,{'start':start.isoformat(),'end':end.isoformat(),'complete':complete,
-                     'covered':min((v['covered'] for v in coverage.values()),default=0),'expected':len(days)}
+        info={'start':start.isoformat(),'end':end.isoformat(),'complete':complete,
+              'covered':min((v['covered'] for v in coverage.values()),default=0),'expected':len(days)}
+        return rows,info,min(incomplete_days,default=None)
 
-    profiles={}; coverage={}
-    for period in ('season','7','14','30'):
-        start=season_start if period=='season' else max(season_start,through-timedelta(days=int(period)-1))
-        profiles[period],coverage[period]=build(start,through)
+    season_rows,season_info,first_gap=build(season_start,through)
+    profiles={'season':season_rows}; coverage={'season':season_info}
+    for period in ('7','14','30'):
+        start=max(season_start,through-timedelta(days=int(period)-1))
+        profiles[period],coverage[period],_=build(start,through)
+    # Compare every team over the same uninterrupted stretch from season start.
+    rate_end=date.fromisoformat(first_gap)-timedelta(days=1) if first_gap else through
+    rate_rows=season_rows
+    if first_gap:
+        rate_rows=build(season_start,rate_end)[0] if rate_end>=season_start else []
+    standings_rates={
+        row['key']:row['points']/row['stats']['GP']
+        for row in rate_rows if row['points'] is not None and (row['stats']['GP'] or 0)>0
+    }
     checked=matched=0; differences=[]
     weeks={m['week']:m for m in data.get('matchups',[]) if m.get('start') and m.get('end') and m['status']=='postevent' and date.fromisoformat(m['end'])<=through}
     for week,m in weeks.items():
-        rows,info=build(date.fromisoformat(m['start']),date.fromisoformat(m['end']))
+        rows,info,_=build(date.fromisoformat(m['start']),date.fromisoformat(m['end']))
         if not info['complete']:continue
         totals={r['key']:r['points'] for r in rows}
         for matchup in [x for x in data['matchups'] if x['week']==week and x['status']=='postevent']:
@@ -105,5 +120,6 @@ def credited_profiles(data, lineups, daily, daily_stats, through):
             if official is None or any(v is None for v in values): continue
             daily_checked+=1
             if abs(sum(values)-official)<=.15: daily_matched+=1
-    return {'profiles':profiles,'coverage':coverage,'reconciliation':{'checked':checked,'matched':matched,'differences':differences,
+    return {'profiles':profiles,'coverage':coverage,'standings_rate':{'through':rate_end.isoformat(),'points_per_game':standings_rates},
+            'reconciliation':{'checked':checked,'matched':matched,'differences':differences,
             'daily_checked':daily_checked,'daily_matched':daily_matched}}

@@ -9,7 +9,7 @@ import os
 import re
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +97,27 @@ def context(data, root=EDITION_ROOT):
                 metric_note='xWins/average use complete regular-season weeks; official record/PF/PA can include the live week.')
 
 
+def weekly_context(data, root=EDITION_ROOT, now=None):
+    """Check the Windows publisher's saved snapshot using the PC's local calendar."""
+    now = now or datetime.now().astimezone()
+    sunday = now.date() - timedelta(days=now.weekday() + 1)
+    saved = datetime.fromisoformat(data['updated_at'])
+    if saved.tzinfo is None or not timedelta() <= now - saved < timedelta(hours=48):
+        raise ValueError('Snapshot is stale or has an invalid timestamp.')
+    if saved.astimezone(now.tzinfo).date() <= sunday:
+        raise ValueError('Waiting for a snapshot taken after Sunday.')
+    result = context(data, root)
+    week = result['through_week']
+    games = [m for m in data['matchups'] if m['week'] == week]
+    if (len(result['teams']) != 16 or len({t['key'] for t in result['teams']}) != 16
+            or len(games) != 8 or any(len(m['teams']) != 2 or m['end'] != sunday.isoformat() for m in games)
+            or any(t['average'] is None or t['expected_wins'] is None for t in result['teams'])):
+        raise ValueError('Latest Sunday needs eight final regular-season matchups and 16 team metrics.')
+    if any(e['through_week'] >= week for e in result['previous_editions']):
+        return {'through_week': week, 'already_published': True}
+    return result
+
+
 def cached_dashboard():
     from .keys import LEAGUE_ID
     path = ROOT / 'data' / 'dashboard.sqlite3'
@@ -122,12 +143,13 @@ def publish(edition, data, root=EDITION_ROOT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['context', 'publish'])
+    parser.add_argument('action', choices=['context', 'weekly-context', 'publish'])
     parser.add_argument('draft', nargs='?')
     args = parser.parse_args()
     data = cached_dashboard()
-    if args.action == 'context':
-        print(json.dumps(context(data), ensure_ascii=False, indent=2))
+    if args.action in ('context', 'weekly-context'):
+        fn = weekly_context if args.action == 'weekly-context' else context
+        print(json.dumps(fn(data), ensure_ascii=False, indent=2))
     elif not args.draft:
         parser.error('publish needs a draft JSON path')
     else:

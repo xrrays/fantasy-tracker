@@ -23,6 +23,8 @@ class DashboardService:
         self.running = False
         self.message = 'Ready to fetch Yahoo data.'
         self.error = None
+        self.progress_percent = 0
+        self.progress_bounds = (0,99)
         self.last_start = 0
         self.player_daily = {}
         self.player_daily_stats = {}
@@ -69,7 +71,7 @@ class DashboardService:
             if data:
                 data['favorite_team_key'] = getattr(self, 'favorite_team_key', None)
             return {'data': data, 'running': self.running, 'message': self.message,
-                    'error': self.error, 'requests': self.client.count, 'budget': self.client.budget,
+                    'error': self.error, 'requests': self.client.count, 'budget': self.client.budget, 'progress_percent': self.progress_percent,
                     'refresh_due': bool(self.data and (age > 300 or incomplete) and self.client.remaining > 40)}
 
     def start(self, days=None):
@@ -84,6 +86,8 @@ class DashboardService:
             if days and recent.get('end') == (self.today() - timedelta(days=1)).isoformat() and recent.get('complete', True) and 'stats' in recent and all(p['key'] in recent['stats'] for p in self.data.get('players', [])):
                 return False
             self.running, self.error = True, None
+            self.progress_percent = 0
+            self.progress_bounds = (0,99)
             if days is None:
                 self.last_start = time.monotonic()
             threading.Thread(target=self._run, args=(days,), daemon=True).start()
@@ -107,12 +111,28 @@ class DashboardService:
                 self.error = str(exc) if isinstance(exc, YahooError) else 'Data could not be normalized; cached results were kept.'
         finally:
             with self.lock:
+                if not self.error and 'paused' not in self.message.lower() and self.client.remaining>40:
+                    self.progress_percent = 100
                 self.running = False
             self.save()
 
     def progress(self, message):
         with self.lock:
             self.message = message
+
+    def phase_progress(self, done, total):
+        with self.lock:
+            low,high=self.progress_bounds
+            value=low+(high-low)*min(1,max(0,done/max(1,total)))
+            self.progress_percent=max(self.progress_percent,min(99,int(value)))
+
+    def fetch_stage(self, low, high, callback, *args):
+        self.progress_bounds=(low,high)
+        self.phase_progress(0,1)
+        result=callback(*args)
+        if self.client.remaining>40:
+            self.phase_progress(1,1)
+        return result
 
     @staticmethod
     def today():
@@ -123,6 +143,7 @@ class DashboardService:
         get = self.client.get
         prefix = f'league/{LEAGUE_ID}'
         self.progress('Fetching league settings and standings…')
+        self.progress_bounds=(0,15)
         settings = get(prefix + '/settings', ttl=86400)
         raw = get(prefix + '/standings', ttl=300)
         teams = [team(t) for t in find(raw, 'team')]
@@ -134,6 +155,7 @@ class DashboardService:
             for m in self.data['matchups']:
                 previous_weeks.setdefault(m['week'], []).append(m)
         for week in range(int(first(settings, 'start_week', 1)), league['week'] + 1):
+            self.phase_progress(week-int(first(settings,'start_week',1)),max(1,league['week']-int(first(settings,'start_week',1))+1))
             self.progress(f'Fetching Week {week} matchups…')
             saved = previous_weeks.get(week, [])
             if week < league['week'] - 1 and len(saved) * 2 == len(teams) and all(m['status'] == 'postevent' and all(t['points'] is not None for t in m['teams']) for m in saved):
@@ -167,18 +189,19 @@ class DashboardService:
             self.data = fresh
         self.save()
         # Closed days are stable enough to chart. Today's moving totals stay in the live scoreboard.
-        self._daily_weeks(prefix, [m for m in history if m['week'] == league['week']])
-        self._players_and_managers(prefix)
-        self._rosters(prefix)
-        self._trade_points(prefix)
+        self.fetch_stage(15,20,self._daily_weeks,prefix,[m for m in history if m['week']==league['week']])
+        self.fetch_stage(20,35,self._players_and_managers,prefix)
+        self.fetch_stage(35,38,self._rosters,prefix)
+        self.fetch_stage(38,48,self._trade_points,prefix)
         # The default recent period now fills automatically in the background.
-        for window in sorted({7} | {int(k) for k in self.data.get('recent', {})}, reverse=True):
-            self._recent(window)
-        self._daily_weeks(prefix, history)
-        self._pickups(prefix)
-        self._full_player_stats(prefix)
+        windows=sorted({7} | {int(k) for k in self.data.get('recent', {})},reverse=True)
+        for index,window in enumerate(windows):
+            self.fetch_stage(48+22*index/len(windows),48+22*(index+1)/len(windows),self._recent,window)
+        self.fetch_stage(70,78,self._daily_weeks,prefix,history)
+        self.fetch_stage(78,88,self._pickups,prefix)
+        self.fetch_stage(88,96,self._full_player_stats,prefix)
         if self.daily_lineups:
-            self._credited(prefix)
+            self.fetch_stage(96,99,self._credited,prefix)
         if self.data['transactions_complete'] and self.data['pickups_loaded']:
             self.progress('Up to date. Tabs and filters use shared cached data.')
         elif self.client.remaining <= 30:
@@ -242,7 +265,8 @@ class DashboardService:
             for offset in range(spell['days']):
                 day = (start + timedelta(days=offset)).isoformat()
                 needed.setdefault(day, set()).add(spell['player'])
-        for day, keys in sorted(needed.items()):
+        for index,(day,keys) in enumerate(sorted(needed.items())):
+            self.phase_progress(index,len(needed))
             # Completed player-days are retained across refreshes for this process.
             # Only missing pairs cost requests; stop gracefully instead of discarding progress.
             missing = set(keys) - set(self.player_daily.get(day, {}))
@@ -282,7 +306,8 @@ class DashboardService:
         for tx,start,keys,days in trade_windows(self.data.get('transactions',[]),self.today()-timedelta(days=1)):
             for i in range(days):
                 needed.setdefault((start+timedelta(days=i)).isoformat(),set()).update(keys)
-        for day,keys in sorted(needed.items(),reverse=True):
+        for index,(day,keys) in enumerate(sorted(needed.items(),reverse=True)):
+            self.phase_progress(index,len(needed))
             missing=set(keys)-set(self.player_daily.get(day,{}))
             if missing and (len(missing)+24)//25 > self.client.remaining-20:
                 return
@@ -310,6 +335,7 @@ class DashboardService:
             raise YahooError('League scoring weights are unavailable; credited import paused.')
         game=prefix.split('/')[1].split('.')[0]
         for offset in range((through-start).days+1):
+            self.phase_progress(offset,(through-start).days+1)
             day=(through-timedelta(days=offset)).isoformat()
             changed=False
             self.progress(f'Loading credited starting-lineup production: {day}…')
@@ -376,14 +402,19 @@ class DashboardService:
         keys = [p['key'] for p in players]
         by_key = {p['key']:p for p in players}
         missing = [p['key'] for p in players if '0' not in p.get('stats', {})]
+        total=(len(missing)+24)//25+sum((sum('0' not in self.player_daily_stats.get((self.today()-timedelta(days=i+1)).isoformat(),{}).get(k,{}) for k in keys)+24)//25 for i in range(30))
+        done=0
         for offset in range(0,len(missing),25):
             if self.client.remaining <= 40: return
+            self.phase_progress(done,total)
             batch = missing[offset:offset+25]
             raw = self.client.get(f'game/{game}/players;player_keys='+','.join(batch)+'/stats;type=season', ttl=3600)
             with self.lock:
                 for p in (player(r) for r in find(raw,'player')):
                     if p['key'] in by_key:
                         by_key[p['key']]['stats'].update(p['stats'])
+            done+=1
+            self.phase_progress(done,total)
             self.save()
         for offset in range(30):
             day=(self.today()-timedelta(days=offset+1)).isoformat()
@@ -394,7 +425,10 @@ class DashboardService:
                     self._publish_recent_windows(30,keys)
                     return
                 batch=missing[i:i+25]
+                self.phase_progress(done,total)
                 raw=self.client.get(f'game/{game}/players;player_keys='+','.join(batch)+f'/stats;type=date;date={day}',ttl=86400)
+                done+=1
+                self.phase_progress(done,total)
                 for p in (player(r) for r in find(raw,'player')):
                     # GP=blank is retained as unavailable, never inferred from points.
                     cache[p['key']]={**cache.get(p['key'],{}),**p['stats']}
@@ -459,8 +493,11 @@ class DashboardService:
     def _players_and_managers(self, prefix):
         get = self.client.get
         pool = {}
+        leader_batches=0
         for position in ('', 'D', 'G'):
             for start in ((0, 25) if not position else (0,)):
+                self.phase_progress(leader_batches/4*.2,1)
+                leader_batches+=1
                 self.progress('Fetching season player leaders…')
                 path = prefix + f'/players;sort=PTS;sort_type=season;start={start};count=25'
                 if position:
@@ -472,10 +509,13 @@ class DashboardService:
         for d in find(get(prefix + '/draftresults', ttl=86400), 'draft_result'):
             draft.append({'player': d.get('player_key'), 'team': d.get('team_key'),
                           'pick': number(d.get('pick')), 'round': number(d.get('round'))})
+        self.phase_progress(.25,1)
         self._transactions(prefix)
+        self.phase_progress(.65,1)
         transactions = self.data['transactions']
         keys = sorted(({d['player'] for d in draft} | {p['player'] for t in transactions for p in t['players']}) - set(pool) - {None})
         for i in range(0, len(keys), 25):
+            self.phase_progress(.65+.35*i/max(1,len(keys)),1)
             self.progress(f'Fetching drafted and recently moved players ({i + 1}/{len(keys)})…')
             for raw in find(get(prefix + '/players;player_keys=' + ','.join(keys[i:i + 25]) + '/stats;type=season', ttl=3600), 'player'):
                 p = player(raw)
@@ -499,6 +539,8 @@ class DashboardService:
         for offset in range(days):
             day = (end - timedelta(days=offset)).isoformat()
             for i in range(0, len(keys), 25):
+                batches=(len(keys)+24)//25
+                self.phase_progress(offset*batches+i//25,days*batches)
                 self.progress(f'Loading {days}-day points: {day}, batch {i // 25 + 1}…')
                 batch_keys = keys[i:i + 25]
                 missing = {key for key in batch_keys if key not in self.player_daily.get(day, {}) or key not in self.player_daily_stats.get(day, {})}

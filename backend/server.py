@@ -1,8 +1,10 @@
 """Local read-only league dashboard API. Run with python -m backend.server."""
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .service import DashboardService
 from .cache import DashboardCache
+from .group_chat_routes import router as group_chat_router
 from .yahoo_client import YahooClient
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -20,16 +22,18 @@ async def lifespan(app):
 
 app = FastAPI(title='RAY Local Dashboard', docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
+app.include_router(group_chat_router)
 service = DashboardService()
 
 
 @app.middleware('http')
 async def local_only(request: Request, call_next):
-    # The Vite proxy supplies this header, which external browser form submissions cannot set.
     origin = request.headers.get('origin')
-    if request.method == 'POST' and (request.headers.get('X-Ray-Local') != '1' or
-            origin not in (None, 'http://127.0.0.1:5174', 'http://localhost:5174')):
-        from fastapi.responses import JSONResponse
+    # Direct local clients such as the publisher send no browser Origin header.
+    if origin not in (None, 'http://127.0.0.1:5174', 'http://localhost:5174'):
+        return JSONResponse({'detail': 'Use the local dashboard to access this API.'}, status_code=403)
+    # The Vite proxy and the local publisher supply this header on POST.
+    if request.method == 'POST' and request.headers.get('X-Ray-Local') != '1':
         return JSONResponse({'detail': 'Use the local dashboard to refresh.'}, status_code=403)
     response = await call_next(request)
     response.headers['Cache-Control'] = 'no-store'

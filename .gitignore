@@ -11,14 +11,22 @@ venv/
 !.env.example
 node_modules/
 dist/
+.vercel/
+*.log
 .pytest_cache/
 /data/
 coverage/
 /archive/
 
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 *.sqlite3
 *.sqlite3-*
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.pem
 *.key

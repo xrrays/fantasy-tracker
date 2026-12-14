@@ -312,16 +312,23 @@ class ServiceTests(unittest.TestCase):
         self.assertFalse(service.data['recent']['30']['complete'])
         client.get.assert_not_called()
 
-    def test_api_blocks_cross_origin_post(self):
+    def test_api_origin_guard_preserves_dashboard_and_local_publisher(self):
         from backend.server import local_only
         next_handler = AsyncMock(return_value=SimpleNamespace(headers={}, status_code=200))
         external = SimpleNamespace(method='POST', headers={'origin': 'https://external.invalid', 'X-Ray-Local': '1'})
         bare = SimpleNamespace(method='POST', headers={})
         valid = SimpleNamespace(method='POST', headers={'origin': 'http://127.0.0.1:5174', 'X-Ray-Local': '1'})
+        unrelated_local_page = SimpleNamespace(method='GET', headers={'origin': 'http://127.0.0.1:5175'})
         self.assertEqual(asyncio.run(local_only(external, next_handler)).status_code, 403)
         self.assertEqual(asyncio.run(local_only(bare, next_handler)).status_code, 403)
+        self.assertEqual(asyncio.run(local_only(unrelated_local_page, next_handler)).status_code, 403)
         next_handler.assert_not_called()
         self.assertEqual(asyncio.run(local_only(valid, next_handler)).status_code, 200)
+        for method, headers in [('GET', {}), ('POST', {'X-Ray-Local': '1'})]:
+            publisher = SimpleNamespace(method=method, headers=headers)
+            response = asyncio.run(local_only(publisher, next_handler))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
 
 
 class PersistenceTests(unittest.TestCase):
@@ -553,6 +560,25 @@ class DailyAnalysisTests(unittest.TestCase):
 
 
 class EditorialTests(unittest.TestCase):
+    def test_weekly_context_uses_final_sunday_only(self):
+        from backend.editorial import weekly_context
+        from datetime import datetime, timedelta
+        now = datetime.fromisoformat('2026-12-14T09:00:00-07:00')
+        teams = [dict(key=str(i), expected_wins=1, average=100) for i in range(16)]
+        games = [matchup(11, [(str(i),100),(str(i+1),120)], playoffs=False,
+                         consolation=False, end='2026-12-13') for i in range(0,16,2)]
+        data = dict(self.data, teams=teams, matchups=games, updated_at=(now-timedelta(hours=1)).isoformat())
+        self.assertEqual(weekly_context(data, self.root, now)['through_week'], 11)
+        for hours in (10, 49, -1):
+            with self.assertRaises(ValueError):
+                weekly_context(dict(data, updated_at=(now-timedelta(hours=hours)).isoformat()), self.root, now)
+        games[0]['end'] = '2026-12-06'
+        with self.assertRaises(ValueError):
+            weekly_context(data, self.root, now)
+        games.pop(0)
+        with self.assertRaises(ValueError):
+            weekly_context(data, self.root, now)
+
     def setUp(self):
         from datetime import datetime, timezone
         from backend.editorial import context
@@ -777,6 +803,7 @@ class CreditedTests(unittest.TestCase):
         self.assertEqual(a['stats']['GP'],2)
         self.assertTrue(result['coverage']['season']['complete'])
         self.assertEqual(result['reconciliation']['matched'],2)
+        self.assertEqual(result['standings_rate'],{'through':'2026-11-02','points_per_game':{'a':9,'b':12}})
 
     def test_missing_lineup_or_player_day_is_not_zero_and_disables_incomplete_ranks(self):
         from backend.credited import credited_profiles
@@ -787,6 +814,7 @@ class CreditedTests(unittest.TestCase):
         self.assertFalse(result['coverage']['season']['complete'])
         self.assertIsNone(result['profiles']['season'][0]['points'])
         self.assertTrue(all(r['rank'] is None for r in result['profiles']['season']))
+        self.assertEqual(result['standings_rate'],{'through':'2026-11-01','points_per_game':{'a':10,'b':4}})
         data,lineups,daily,stats=self.fixture();del daily['2026-11-02']['q']
         result=credited_profiles(data,lineups,daily,stats,date(2026,11,2))
         self.assertIsNone(result['profiles']['season'][0]['points'])
@@ -853,6 +881,34 @@ class CreditedTests(unittest.TestCase):
         self.assertEqual(result['reconciliation']['checked'],2)
         self.assertEqual(result['reconciliation']['matched'],1)
         self.assertEqual(result['reconciliation']['differences'][0]['calculated'],18)
+
+
+class FetchProgressTests(unittest.TestCase):
+    def test_progress_is_monotonic_and_new_job_resets_it(self):
+        service=DashboardService(YahooClient(interval=0))
+        service.phase_progress(8,10)
+        self.assertEqual(service.snapshot()['progress_percent'],79)
+        service.phase_progress(1,10)
+        self.assertEqual(service.snapshot()['progress_percent'],79)
+        service.phase_progress(10,10)
+        self.assertEqual(service.snapshot()['progress_percent'],99)
+        with patch('backend.service.threading.Thread'),patch('backend.service.time.monotonic',return_value=1000):
+            self.assertTrue(service.start())
+        self.assertEqual(service.snapshot()['progress_percent'],0)
+
+    def test_completion_error_and_pause_have_distinct_progress(self):
+        service=DashboardService(YahooClient(interval=0))
+        service._refresh=Mock()
+        service._run(None)
+        self.assertEqual(service.progress_percent,100)
+        service.progress_percent=42
+        service._refresh=Mock(side_effect=YahooError('offline'))
+        service._run(None)
+        self.assertEqual(service.progress_percent,42)
+        service.error=None;service.message='Import paused at local request limit.'
+        service._refresh=Mock()
+        service._run(None)
+        self.assertEqual(service.progress_percent,42)
 
 
 if __name__ == '__main__':
